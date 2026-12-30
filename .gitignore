@@ -1,0 +1,22 @@
+# Publish executable sources and their configuration only.
+*
+!/.gitignore
+!/.env.example
+!/pyproject.toml
+!/requirements-gpu.txt
+!/requirements-lock.txt
+!/configs/
+!/configs/project.toml
+!/prompts/
+!/prompts/*.txt
+!/src/
+!/src/captioning/
+!/src/captioning/**/
+!/src/captioning/**/*.py
+!/src/captioning/evaluation/*_template.html
+!/scripts/
+!/scripts/setup_env.ps1
+!/scripts/plot_training_loss.py
+!/scripts/download_domain_shift.py
+!/tests/
+!/tests/test_*.py
