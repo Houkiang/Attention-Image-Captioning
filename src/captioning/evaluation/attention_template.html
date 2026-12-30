@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空间注意力 · 逐字查看</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f8;color:#182f43;font:16px/1.5 "Microsoft YaHei",sans-serif}
+main{width:min(1150px,95%);margin:22px auto}header,nav,.line{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+header,.line{justify-content:space-between}h1{font-size:24px;margin:0}nav{margin:16px 0}
+button,select{background:white;color:inherit;border:1px solid #ccd5db;border-radius:5px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#147e86}button:disabled{opacity:.45;cursor:default}
+small,footer{font-size:14px;color:#53697a}article{background:white;padding:17px 20px;border:1px solid #e0e7ec}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:14px}
+figure{margin:0}figcaption{margin:0 0 7px;font-size:15px;font-weight:bold}
+img,canvas,#cells{display:block;width:100%;aspect-ratio:1}
+#cells{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);gap:1px}
+#cells span{display:grid;place-items:center;font-size:clamp(10px,1.05vw,14px);font-variant-numeric:tabular-nums}
+#chars{margin:10px 0 0}#chars button{white-space:pre;padding:1px 3px;min-width:19px;font-size:20px;border:0;border-radius:2px}
+#chars button:hover{background:#e2edef}#chars .on{background:#086e73;color:white}
+#bar{display:inline-block;width:115px;height:11px;background:linear-gradient(90deg,#000004,#57106e,#bc3754,#f98e09,#fcffa4)}
+footer{margin:13px 0}#case{margin-left:auto}#peak{font-variant-numeric:tabular-nums}
+@media(max-width:760px){section{grid-template-columns:1fr 1fr}article{padding:12px}#case{margin-left:0}section figure:last-child{grid-column:1/-1;max-width:375px;width:100%}#cells span{font-size:13px}}
+</style>
+<main>
+<header><h1>逐字查看空间注意力</h1><small>验证集 · 第 42 轮视觉注意力模型</small></header>
+<nav><button id="prev">上一张</button><select id="photo" aria-label="图片编号"></select><button id="next">下一张</button>
+<select id="mode" aria-label="解码方式"><option value="nr3">禁止重复三元组（NR3）</option><option value="greedy">普通贪心</option></select>
+<select id="case" aria-label="论文案例"><option value="">定位论文案例</option><option value="2073">2073 · 花朵</option><option value="2046">2046 · 猫</option><option value="2359">2359 · 女子</option></select></nav>
+<article>
+<div class="line"><strong id="title"></strong><small id="rating"></small></div>
+<div id="chars"></div>
+<section>
+<figure><figcaption>模型输入 · 224 × 224</figcaption><img id="crop" alt="模型实际看到的中心裁剪"></figure>
+<figure><figcaption>空间注意力 · 白框为峰值格</figcaption><canvas id="map" width="448" height="448"></canvas></figure>
+<figure><figcaption>各网格权重 · 单位 %</figcaption><div id="cells"></div></figure>
+</section>
+<div class="line" style="margin-top:12px"><strong id="peak"></strong><small>0% <span id="bar"></span> ≥20%　色标固定，数值保留实际权重</small></div>
+</article>
+<footer>点击一个字，按住 Shift 再点击另一个字可查看连续片段的平均权重。← → 切换字符，Ctrl + ← → 翻页。<br>事实分针对整句。热力图由 7 × 7 权重插值得到，亮区表示生成该字时较高的空间权重。</footer>
+</main>
+<script>
+const data=__DATA__, palette=__PALETTE__, el=id=>document.getElementById(id);
+const photo=el('photo'),mode=el('mode'),crop=el('crop'),ctx=el('map').getContext('2d');
+data.forEach((d,i)=>photo.add(new Option('Val / '+d.id,i)));
+let seq,weights,chars,anchor,focusChar;
+function show(i,phrase=''){
+  photo.selectedIndex=Math.max(0,Math.min(i,data.length-1));
+  const d=data[photo.selectedIndex];
+  el('prev').disabled=photo.selectedIndex===0; el('next').disabled=photo.selectedIndex===data.length-1;
+  seq=d[mode.value]; chars=Array.from(seq.text);
+  weights=new Float32Array(Uint8Array.from(atob(seq.weights),c=>c.charCodeAt(0)).buffer);
+  el('rating').textContent=seq.fact===null?'未参加人工抽样':'人工事实评分 '+seq.fact+' / 2';
+  el('chars').replaceChildren(...chars.map((c,k)=>{
+    const b=document.createElement('button'); b.textContent=c; b.title='第 '+(seq.steps[k]+1)+' 步';
+    b.onclick=e=>select(k,e.shiftKey);return b;
+  }));
+  anchor=Math.max(0,seq.text.indexOf(phrase)); focusChar=anchor+Math.max(0,phrase.length-1);
+  crop.onload=paint; crop.src='data:image/png;base64,'+d.image;
+  select(focusChar,true);
+}
+function select(k,extend){
+  focusChar=Math.min(chars.length-1,Math.max(0,k)); if(!extend)anchor=focusChar;
+  const lo=Math.min(anchor,focusChar),hi=Math.max(anchor,focusChar);
+  Array.from(el('chars').children).forEach((b,j)=>b.className=j>=lo&&j<=hi?'on':'');
+  el('title').textContent=(lo===hi?'第 '+(lo+1)+' 字':'第 '+(lo+1)+'–'+(hi+1)+' 字')+' / 共 '+chars.length+' 字';
+  if(crop.complete&&crop.naturalWidth)paint();
+}
+function rgb(p){return palette[Math.min(255,Math.floor(p*1280))]}
+function paint(){
+  const lo=Math.min(anchor,focusChar),hi=Math.max(anchor,focusChar),p=new Float64Array(49);
+  for(let k=lo;k<=hi;k++)for(let j=0;j<49;j++)p[j]+=weights[k*49+j]/(hi-lo+1);
+  const peak=p.indexOf(Math.max(...p)),x=peak%7,y=Math.floor(peak/7);
+  el('peak').textContent='第 '+(y+1)+' 行，第 '+(x+1)+' 列　峰值 '+(100*p[peak]).toFixed(2)+'%';
+  el('cells').replaceChildren(...Array.from(p,(v,j)=>{
+    const s=document.createElement('span');s.textContent=(v*100).toFixed(1);
+    s.style.background='rgb('+rgb(v).join(',')+')';s.style.color=v<.133?'white':'#10151d';
+    if(j===peak)s.style.boxShadow='inset 0 0 0 2px white, inset 0 0 0 4px #26354a';return s;
+  }));
+  ctx.drawImage(crop,0,0,448,448);
+  const pixels=ctx.getImageData(0,0,448,448),buf=pixels.data;
+  const pos=k=>Math.max(0,Math.min(6,(k+.5)/64-.5));
+  for(let r=0;r<448;r++){
+    const v=pos(r),a=Math.floor(v),b=Math.min(a+1,6);
+    for(let c=0;c<448;c++){
+      const u=pos(c),j=Math.floor(u),h=Math.min(j+1,6);
+      const row=t=>p[7*t+j]*(1-u+j)+p[7*t+h]*(u-j);
+      const col=rgb(row(a)*(1-v+a)+row(b)*(v-a));
+      for(let k=0;k<3;k++){const at=4*(448*r+c)+k;buf[at]=.38*buf[at]+.62*col[k]}
+    }
+  }
+  ctx.putImageData(pixels,0,0);
+  for(const [color,width] of [['#172134',5],['white',3]]){
+    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.strokeRect(x*64+2.5,y*64+2.5,59,59)
+  }
+}
+el('prev').onclick=()=>show(photo.selectedIndex-1);el('next').onclick=()=>show(photo.selectedIndex+1);
+photo.onchange=mode.onchange=()=>show(photo.selectedIndex);
+function example(id){mode.value='nr3';show(data.findIndex(d=>d.id===id),{'2073':'花朵','2046':'猫','2359':'女子'}[id])}
+el('case').onchange=e=>{if(e.target.value)example(e.target.value);e.target.selectedIndex=0};
+document.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key)||e.altKey||e.metaKey)return;
+  e.preventDefault();const delta=e.key==='ArrowLeft'?-1:1;
+  if(e.ctrlKey)show(photo.selectedIndex+delta);else select(focusChar+delta,e.shiftKey);
+});
+example('2046');
+</script></html>

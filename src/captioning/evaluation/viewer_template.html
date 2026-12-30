@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>中文图像描述对照阅读器</title>
+  <style>
+    :root { color-scheme: light; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f5f8; color: #17212e; }
+    button, select, input, textarea { font: inherit; }
+    button, select { border: 1px solid #c8d1dc; border-radius: 8px; background: #fff; color: #17212e; padding: 8px 11px; }
+    button { cursor: pointer; }
+    button:hover { background: #edf4ff; border-color: #8aaee2; }
+    input { border: 1px solid #c8d1dc; border-radius: 8px; padding: 8px 10px; min-width: 130px; }
+    textarea { width: 100%; min-height: 80px; resize: vertical; border: 1px solid #c8d1dc; border-radius: 8px; padding: 10px; }
+    .topbar { background: #fff; border-bottom: 1px solid #dce3eb; padding: 14px 18px 12px; position: sticky; top: 0; z-index: 10; }
+    .titleline { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+    h1 { font-size: 20px; margin: 0; }
+    .muted { color: #687789; font-size: 13px; }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .controls label { font-size: 13px; color: #526174; }
+    .spacer { flex: 1; }
+    .counter { font-weight: 700; min-width: 76px; text-align: center; }
+    main { display: grid; grid-template-columns: minmax(330px, 52%) minmax(380px, 48%); min-height: calc(100vh - 105px); }
+    .image-panel { background: #15202b; color: #f6f8fb; padding: 15px; display: flex; flex-direction: column; gap: 10px; min-height: 500px; }
+    .image-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .image-meta a { color: #a9d2ff; font-size: 13px; }
+    .image-wrap { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 280px; }
+    .image-wrap img { display: block; max-width: 100%; max-height: calc(100vh - 185px); object-fit: contain; border-radius: 4px; }
+    .image-error { color: #ffb3a7; font-size: 14px; }
+    .side-panel { padding: 15px; overflow: auto; max-height: calc(100vh - 105px); }
+    .reference, .review, .caption-card { background: #fff; border: 1px solid #dce3eb; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    h2 { font-size: 15px; margin: 0 0 8px; }
+    .reference p, .caption-card p { margin: 0; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .caption-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .caption-card { margin: 0; min-height: 118px; }
+    .caption-card.baseline { border-top: 4px solid #3673c8; }
+    .caption-card.attention { border-top: 4px solid #b36b2d; }
+    .caption-card small { display: block; color: #687789; margin-bottom: 7px; }
+    .caption-card .scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 11px; border-top: 1px solid #e5e9ef; padding-top: 9px; }
+    .caption-card .scores label { color: #526174; font-size: 12px; display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .caption-card .scores select { padding: 6px; font-size: 13px; min-width: 0; flex: 1; }
+    .caption-card:focus-within { outline: 2px solid #3673c8; outline-offset: 2px; }
+    .caption-card .scores select:focus { border-color: #245aa1; box-shadow: 0 0 0 3px #b8d4f8; outline: none; }
+    .caption-card .scores select.score-pending { background: #fff2cf; border-color: #ce9020; }
+    .rating-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .rating-row label { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+    .review .muted { margin-top: 7px; }
+    .footer-note { margin: 11px 2px; color: #687789; font-size: 12px; line-height: 1.5; }
+    [hidden] { display: none !important; }
+    @media (max-width: 900px) {
+      main { display: block; }
+      .image-panel { min-height: 360px; }
+      .image-wrap img { max-height: 55vh; }
+      .side-panel { max-height: none; }
+    }
+    @media (max-width: 600px) { .caption-card .scores { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="titleline">
+      <h1>中文图像描述对照阅读器</h1>
+      <span class="muted" id="datasetInfo"></span>
+      <span class="muted" id="reviewProgress"></span>
+    </div>
+    <div class="controls">
+      <label for="splitSelect">数据集</label>
+      <select id="splitSelect"><option value="val">Val 验证集</option><option value="train">Train 训练集</option><option value="oil_painting">油画</option><option value="chest_xray">胸片</option></select>
+      <label for="sampleSelect" id="sampleLabel">样本</label>
+      <select id="sampleSelect"><option value="random">固定随机 60 张 Val</option><option value="all">全部图片</option></select>
+      <label for="filterSelect">筛选</label>
+      <select id="filterSelect"><option value="all">全部</option><option value="pending">待检查</option><option value="issue">有误</option></select>
+      <label for="modeSelect">显示</label>
+      <select id="modeSelect"><option value="both">两种解码</option><option value="nr3">仅重复约束</option><option value="greedy">仅原始贪心</option></select>
+      <button id="previousButton" type="button">← 上一张</button>
+      <span class="counter" id="counter"></span>
+      <button id="nextButton" type="button">下一张 →</button>
+      <input id="searchInput" type="search" placeholder="输入图片编号或路径" aria-label="搜索图片编号或路径">
+      <button id="searchButton" type="button">跳转</button>
+      <span class="spacer"></span>
+      <button id="exportButton" type="button">导出检查 CSV</button>
+    </div>
+  </header>
+  <main>
+    <section class="image-panel" aria-label="原图">
+      <div class="image-meta"><strong id="imageTitle"></strong><a id="originalLink" target="_blank" rel="noopener">新标签打开原图</a><span class="muted">Ctrl+← / Ctrl+→ 切换图片</span></div>
+      <div class="image-wrap"><img id="photo" alt="当前图片"><span id="imageError" class="image-error" hidden>图片加载失败，请检查原始 Train/Val 文件是否仍在项目根目录。</span></div>
+    </section>
+    <section class="side-panel" aria-label="文字对照">
+      <div class="reference" id="referenceCard"><h2>参考描述（多模态模型标注） <button id="toggleReference" type="button" style="float:right;padding:3px 8px;font-size:12px">显示参考</button></h2><p id="referenceText" hidden></p></div>
+      <div class="caption-grid">
+        <div class="caption-card baseline" data-mode="nr3" data-variant="baseline_nr3"><h2>基线 CNN–GRU</h2><small>禁止重复三元组</small><p id="baselineNr3"></p><div class="scores"></div></div>
+        <div class="caption-card attention" data-mode="nr3" data-variant="attention_nr3"><h2>视觉注意力 CNN–GRU</h2><small>禁止重复三元组</small><p id="attentionNr3"></p><div class="scores"></div></div>
+        <div class="caption-card baseline" data-mode="greedy" data-variant="baseline_greedy"><h2>基线 CNN–GRU</h2><small>原始贪心解码</small><p id="baselineGreedy"></p><div class="scores"></div></div>
+        <div class="caption-card attention" data-mode="greedy" data-variant="attention_greedy"><h2>视觉注意力 CNN–GRU</h2><small>原始贪心解码</small><p id="attentionGreedy"></p><div class="scores"></div></div>
+      </div>
+      <div class="review">
+        <h2>逐条评分说明</h2>
+        <div class="muted">请以原图为准，分别为每条输出评分。事实：物体、动作、关系有无错误；覆盖：重要可见信息是否提到；语言：是否通顺、无无意义重复。0=差，1=部分，2=好；留空表示未评。</div>
+        <div class="muted">键盘：0/1/2 输入分数，回车保存并移到下一格；↑↓ 切换输出，←→ 切换评分栏目；Ctrl+←/→ 切换图片；Esc 取消待确认输入。也可用鼠标选择分数。</div>
+        <div class="muted" id="keyboardStatus" role="status" aria-live="polite"></div>
+        <div id="legacyBlock">
+          <h2 style="margin-top:12px">旧版综合评分（仅供追溯）</h2>
+          <div class="rating-row"><span id="legacyRatings" class="muted"></span></div>
+        </div>
+        <textarea id="reviewNotes" placeholder="可记录具体误认、遗漏、虚构或重复；请注明输出版本。"></textarea>
+        <div class="muted" id="saveStatus">记录保存在当前浏览器中；建议定期导出 CSV 备份。</div>
+      </div>
+      <div class="footer-note">页面离线运行，不上传图片或检查记录。模型预测可能有事实错误；评分请以左侧原图为准。</div>
+      <div class="footer-note" id="domainNote" hidden>跨域样本没有图片描述参考。胸片请只评价模态和明显可见内容，不根据模型描述判断疾病；每类 10 张仅用于探索性分析。</div>
+    </section>
+  </main>
+  <script>
+    "use strict";
+    const entries = __VIEWER_DATA__;
+    const legacyReviews = __LEGACY_REVIEWS__;
+    const storageKey = "nlp-final-caption-review-v1";
+    const variants = ["baseline_nr3", "attention_nr3", "baseline_greedy", "attention_greedy"];
+    const dimensions = [["fact", "事实"], ["coverage", "覆盖"], ["language", "语言"]];
+    let reviews = {};
+    let storageAvailable = true;
+    try { reviews = JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+    catch (_) { storageAvailable = false; }
+    const byId = id => document.getElementById(id);
+    for (const option of [...byId("splitSelect").options]) {
+      if (!entries.some(item => item.split === option.value)) option.remove();
+    }
+    const isDomainViewer = entries.some(item => item.split === "oil_painting" || item.split === "chest_xray");
+    byId("sampleLabel").hidden = isDomainViewer;
+    byId("sampleSelect").hidden = isDomainViewer;
+    byId("legacyBlock").hidden = isDomainViewer;
+    byId("domainNote").hidden = !isDomainViewer;
+    let selectedSplit = entries.some(item => item.split === "val") ? "val" : entries[0]?.split || "train";
+    let selectedSample = selectedSplit === "val" ? "random" : "all";
+    let selectedFilter = "all";
+    let displayMode = "both";
+    let referenceVisible = false;
+    let currentPath = entries.find(item => item.split === selectedSplit)?.path || "";
+
+    function reviewFor(path) {
+      if (!reviews[path]) reviews[path] = { ...(legacyReviews[path] || { baseline: "", attention: "", notes: "" }) };
+      if (!reviews[path].variants) reviews[path].variants = {};
+      return reviews[path];
+    }
+    function activeVariants() {
+      return variants.filter(name => displayMode === "both" || name.endsWith(displayMode));
+    }
+    function scoreCell(name, dimension) {
+      return document.querySelector(`select[data-variant="${name}"][data-dimension="${dimension}"]`);
+    }
+    function activeScoreCells() {
+      return activeVariants().flatMap(name => dimensions.map(([dimension]) => scoreCell(name, dimension)));
+    }
+    function focusScore(name, dimension) {
+      const cell = scoreCell(name, dimension);
+      if (!cell || cell.disabled || cell.closest("[data-mode]").hidden) return;
+      cell.focus({ preventScroll: true });
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    function focusFirstScore() {
+      const name = activeVariants()[0];
+      if (name) focusScore(name, dimensions[0][0]);
+    }
+    function saveScore(cell, updateView = true) {
+      const review = reviewFor(currentPath);
+      review.variants[cell.dataset.variant] ??= {};
+      review.variants[cell.dataset.variant][cell.dataset.dimension] = cell.value;
+      cell.classList.remove("score-pending");
+      saveReviews();
+      updateProgress();
+      if (updateView && selectedFilter !== "all" && !visibleEntries().some(item => item.path === currentPath)) {
+        render();
+        focusFirstScore();
+        return true;
+      }
+      return false;
+    }
+    function nextScore(cell) {
+      const cells = activeScoreCells();
+      const index = cells.indexOf(cell);
+      if (index >= 0 && index + 1 < cells.length) {
+        cells[index + 1].focus({ preventScroll: true });
+        cells[index + 1].scrollIntoView({ block: "nearest", inline: "nearest" });
+      } else {
+        byId("keyboardStatus").textContent = "本张图片的当前显示模式已到最后一格；按 Ctrl+→ 查看下一张。";
+      }
+    }
+    function adjacentScore(cell, key) {
+      const rows = activeVariants();
+      const row = rows.indexOf(cell.dataset.variant);
+      const column = dimensions.findIndex(([name]) => name === cell.dataset.dimension);
+      const nextRow = Math.max(0, Math.min(rows.length - 1, row + (key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0)));
+      const nextColumn = Math.max(0, Math.min(dimensions.length - 1, column + (key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0)));
+      focusScore(rows[nextRow], dimensions[nextColumn][0]);
+    }
+    function complete(review, name) {
+      return dimensions.every(([key]) => review.variants[name]?.[key] !== undefined && review.variants[name]?.[key] !== "");
+    }
+    function saveReviews() {
+      try { localStorage.setItem(storageKey, JSON.stringify(reviews)); }
+      catch (_) { storageAvailable = false; }
+      byId("saveStatus").textContent = storageAvailable
+        ? "已保存在当前浏览器；建议定期导出 CSV 备份。"
+        : "浏览器未允许本地保存，请在关闭页面前导出检查 CSV。";
+    }
+    function visibleEntries() {
+      return entries.filter(item => {
+        if (item.split !== selectedSplit) return false;
+        if (selectedSample === "random" && !item.review_sample) return false;
+        const review = reviewFor(item.path);
+        if (selectedFilter === "pending") return activeVariants().some(name => !complete(review, name));
+        if (selectedFilter === "issue") return activeVariants().some(name => review.variants[name]?.fact === "0");
+        return true;
+      });
+    }
+    function updateProgress() {
+      const group = entries.filter(item => item.split === selectedSplit &&
+        (selectedSample === "all" || item.review_sample));
+      const completed = group.filter(item => activeVariants().every(name => complete(reviewFor(item.path), name))).length;
+      byId("reviewProgress").textContent = `本显示模式已评 ${completed}/${group.length}`;
+    }
+    function render() {
+      const visible = visibleEntries();
+      byId("splitSelect").value = selectedSplit;
+      byId("sampleSelect").value = selectedSample;
+      byId("filterSelect").value = selectedFilter;
+      byId("modeSelect").value = displayMode;
+      updateProgress();
+      if (!visible.length) {
+        byId("counter").textContent = "0 / 0";
+        byId("imageTitle").textContent = "当前筛选没有图片";
+        byId("photo").removeAttribute("src");
+        byId("referenceText").textContent = "";
+        for (const id of ["baselineNr3", "attentionNr3", "baselineGreedy", "attentionGreedy"]) byId(id).textContent = "";
+        for (const cell of document.querySelectorAll("select[data-dimension]")) { cell.value = ""; cell.disabled = true; }
+        return;
+      }
+      for (const cell of document.querySelectorAll("select[data-dimension]")) cell.disabled = false;
+      let index = visible.findIndex(item => item.path === currentPath);
+      if (index < 0) { index = 0; currentPath = visible[0].path; }
+      const item = visible[index];
+      byId("counter").textContent = `${index + 1} / ${visible.length}`;
+      byId("imageTitle").textContent = item.display_name || `${item.split === "val" ? "Val" : "Train"} / ${item.image_id}.jpg`;
+      byId("photo").src = item.image_url;
+      byId("photo").alt = item.path;
+      byId("originalLink").href = item.image_url;
+      byId("imageError").hidden = true;
+      byId("referenceText").textContent = item.reference;
+      byId("referenceCard").hidden = !item.reference;
+      byId("referenceText").hidden = !referenceVisible;
+      byId("baselineNr3").textContent = item.baseline_nr3;
+      byId("attentionNr3").textContent = item.attention_nr3;
+      byId("baselineGreedy").textContent = item.baseline;
+      byId("attentionGreedy").textContent = item.attention;
+      for (const card of document.querySelectorAll("[data-mode]")) {
+        card.hidden = displayMode !== "both" && card.dataset.mode !== displayMode;
+        for (const select of card.querySelectorAll("select[data-dimension]")) {
+          select.value = reviewFor(item.path).variants[card.dataset.variant]?.[select.dataset.dimension] ?? "";
+          select.classList.remove("score-pending");
+        }
+      }
+      const review = reviewFor(item.path);
+      const old = legacyReviews[item.path] || review;
+      byId("legacyRatings").textContent = `基线：${old.baseline || "未评"}；注意力：${old.attention || "未评"}。旧评分综合参考两种解码，不计入新版逐条评分。`;
+      byId("reviewNotes").value = review.notes || "";
+    }
+    function move(delta) {
+      const visible = visibleEntries();
+      if (!visible.length) return;
+      const foundIndex = visible.findIndex(item => item.path === currentPath);
+      const index = foundIndex < 0 ? (delta > 0 ? -1 : 0) : foundIndex;
+      currentPath = visible[(index + delta + visible.length) % visible.length].path;
+      render();
+      focusFirstScore();
+    }
+    function jump() {
+      const query = byId("searchInput").value.trim().toLowerCase();
+      if (!query) return;
+      const found = entries.find(item => String(item.image_id).toLowerCase() === query || item.path.toLowerCase().includes(query));
+      if (!found) { alert("没有找到该图片编号或路径。"); return; }
+      selectedSplit = found.split;
+      selectedSample = "all";
+      selectedFilter = "all";
+      currentPath = found.path;
+      render();
+      focusFirstScore();
+    }
+    function updateReview() {
+      const review = reviewFor(currentPath);
+      review.notes = byId("reviewNotes").value;
+      saveReviews();
+      updateProgress();
+    }
+    function csvCell(value) { return '"' + String(value ?? "").replaceAll('"', '""') + '"'; }
+    function exportCsv() {
+      const scoreColumns = variants.flatMap(name => dimensions.map(([key]) => `${name}_${key}`));
+      const columns = ["image_id", "path", "review_sample", "reference", "baseline_nr3", "attention_nr3", "baseline_greedy", "attention_greedy", ...scoreColumns, "legacy_baseline_rating", "legacy_attention_rating", "notes"];
+      const rows = [columns];
+      for (const item of entries) {
+        const review = reviewFor(item.path);
+        const old = legacyReviews[item.path] || review;
+        rows.push([item.image_id, item.path, item.review_sample ? "1" : "0", item.reference, item.baseline_nr3, item.attention_nr3,
+                   item.baseline, item.attention, ...variants.flatMap(name => dimensions.map(([key]) => review.variants[name]?.[key] ?? "")),
+                   old.baseline, old.attention, review.notes || old.notes]);
+      }
+      const content = "\ufeff" + rows.map(row => row.map(csvCell).join(",")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = isDomainViewer ? "domain_shift_review.csv" : "caption_review_detailed.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    byId("datasetInfo").textContent = isDomainViewer
+      ? `油画 ${entries.filter(item => item.split === "oil_painting").length} 张 · 胸片 ${entries.filter(item => item.split === "chest_xray").length} 张`
+      : `Train ${entries.filter(item => item.split === "train").length} 张 · Val ${entries.filter(item => item.split === "val").length} 张`;
+    byId("splitSelect").addEventListener("change", event => {
+      selectedSplit = event.target.value; selectedSample = selectedSplit === "val" ? "random" : "all";
+      currentPath = ""; render(); focusFirstScore();
+    });
+    byId("sampleSelect").addEventListener("change", event => { selectedSample = event.target.value; currentPath = ""; render(); focusFirstScore(); });
+    byId("filterSelect").addEventListener("change", event => { selectedFilter = event.target.value; currentPath = ""; render(); focusFirstScore(); });
+    byId("modeSelect").addEventListener("change", event => { displayMode = event.target.value; render(); focusFirstScore(); });
+    byId("toggleReference").addEventListener("click", () => {
+      referenceVisible = !referenceVisible;
+      byId("referenceText").hidden = !referenceVisible;
+      byId("toggleReference").textContent = referenceVisible ? "隐藏参考" : "显示参考";
+    });
+    byId("previousButton").addEventListener("click", () => move(-1));
+    byId("nextButton").addEventListener("click", () => move(1));
+    byId("searchButton").addEventListener("click", jump);
+    byId("searchInput").addEventListener("keydown", event => { if (event.key === "Enter") jump(); });
+    for (const card of document.querySelectorAll("[data-variant]")) {
+      for (const [key, label] of dimensions) {
+        const wrapper = document.createElement("label");
+        wrapper.textContent = label;
+        const select = document.createElement("select");
+        select.dataset.variant = card.dataset.variant;
+        select.dataset.dimension = key;
+        for (const [value, text] of [["", "未评"], ["0", "0 差"], ["1", "1 部分"], ["2", "2 好"]]) {
+          const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
+        }
+        select.addEventListener("change", () => saveScore(select));
+        select.addEventListener("focus", () => {
+          byId("keyboardStatus").textContent = `当前：${card.querySelector("h2").textContent} / ${card.querySelector("small").textContent} / ${label}。输入 0、1、2 后按回车。`;
+        });
+        select.addEventListener("blur", () => {
+          if (select.classList.contains("score-pending")) saveScore(select);
+        });
+        wrapper.append(select); card.querySelector(".scores").append(wrapper);
+      }
+    }
+    byId("reviewNotes").addEventListener("input", updateReview);
+    byId("exportButton").addEventListener("click", exportCsv);
+    byId("photo").addEventListener("error", () => { byId("imageError").hidden = false; });
+    document.addEventListener("keydown", event => {
+      const active = document.activeElement;
+      const isTextEditor = active?.matches("input, textarea, [contenteditable]");
+      if (event.ctrlKey && !event.altKey && !event.metaKey && !isTextEditor &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        const pending = document.querySelector("select.score-pending");
+        if (pending) saveScore(pending, false);
+        move(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (isTextEditor || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (active?.tagName === "SELECT" && !active.matches("select[data-dimension]")) return;
+      const cell = active?.matches("select[data-dimension]") ? active : null;
+      if (event.key === "Escape" && cell?.classList.contains("score-pending")) {
+        event.preventDefault();
+        cell.value = reviewFor(currentPath).variants[cell.dataset.variant]?.[cell.dataset.dimension] ?? "";
+        cell.classList.remove("score-pending");
+        byId("keyboardStatus").textContent = "已取消当前输入。";
+        return;
+      }
+      if (["0", "1", "2"].includes(event.key)) {
+        event.preventDefault();
+        const target = cell || activeScoreCells()[0];
+        if (!target || target.disabled) return;
+        if (!cell) focusScore(target.dataset.variant, target.dataset.dimension);
+        target.value = event.key;
+        target.classList.add("score-pending");
+        byId("keyboardStatus").textContent = `已输入 ${event.key}，按回车确认并移到下一格。`;
+        return;
+      }
+      if (event.key === "Enter" && cell) {
+        event.preventDefault();
+        if (!saveScore(cell)) nextScore(cell);
+        return;
+      }
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        if (!cell) { focusFirstScore(); return; }
+        if (cell.classList.contains("score-pending") && saveScore(cell)) return;
+        adjacentScore(cell, event.key);
+      }
+    });
+    render();
+    focusFirstScore();
+  </script>
+</body>
+</html>

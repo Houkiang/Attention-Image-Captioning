@@ -1,0 +1,5 @@
+# Windows / Python 3.11 / NVIDIA driver 577.05 (CUDA 12.9 reported by nvidia-smi).
+# PyTorch 2.11.0 CUDA 12.8 wheels are listed in the official previous-versions page.
+--index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128

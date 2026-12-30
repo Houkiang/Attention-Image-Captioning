@@ -1,0 +1,1 @@
+你正在为真实场景图片制作中文图像描述标注。请仅根据图片可见内容，输出一个 JSON 对象，字段必须为：caption_zh（自然的中文句子）、objects（物体列表）、actions（动作列表）、attributes（可见属性列表）、relations（物体关系列表）、scene（场景字符串）、visible_text（清晰可辨的文字列表）、uncertain_details（无法确定的细节列表）。看不到的字段用空列表或空字符串。caption_zh 用一句话概括图片主体。

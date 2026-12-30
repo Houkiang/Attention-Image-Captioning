@@ -1,0 +1,46 @@
+[project]
+seed = 42
+language = "zh"
+
+[dataset]
+train_dir = "Train"
+val_dir = "Val"
+manifest_path = "data/manifests/images.jsonl"
+summary_path = "data/manifests/audit_summary.json"
+expected_train_count = 2000
+expected_val_count = 369
+
+[annotation]
+provider = "qianwenai"
+base_url = "https://maas.qianwenaiapi.com/compatible-mode/v1"
+max_image_side = 1280
+sample_size = 40
+sample_path = "data/manifests/prompt_sample.jsonl"
+pilot_path = "data/annotations/prompt_pilot.jsonl"
+train_path = "data/annotations/train.jsonl"
+val_path = "data/annotations/val.jsonl"
+pilot_model = "qwen3.8-flash"
+full_prompt = "p04_concise_grounded"
+full_model = "qwen3-vl-plus"
+temperature = 0.1
+max_output_tokens = 1000
+budget_cny = 100.0
+warning_cny = 70.0
+stop_cny = 90.0
+
+[training]
+image_size = 224
+max_caption_chars = 96
+batch_size = 32
+max_epochs = 30
+learning_rate = 0.0003
+encoder_frozen = true
+embedding_dim = 256
+hidden_dim = 256
+dropout = 0.2
+weight_decay = 0.0001
+grad_clip = 5.0
+patience = 5
+pretrained_path = "outputs/pretrained/resnet18-f37072fd.pth"
+feature_dir = "outputs/features"
+vocab_path = "outputs/metrics/vocab.json"

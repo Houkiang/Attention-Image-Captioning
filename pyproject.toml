@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nlp-final-image-captioning"
+version = "0.1.0"
+description = "Chinese image captioning course project"
+readme = {text = "中文图像描述生成：多模态伪标注、CNN–GRU 训练与视觉注意力评估。", content-type = "text/plain"}
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "Pillow>=11,<13",
+]
+
+[project.optional-dependencies]
+annotation = ["openai>=2,<3", "tqdm>=4.66,<5"]
+training = ["numpy>=2,<3", "tqdm>=4.66,<5", "matplotlib>=3.8,<4"]
+evaluation = ["jieba>=0.42,<1", "numpy>=2,<3"]
+semantic-evaluation = ["bert-score>=0.3.13,<0.4", "transformers>=4.44,<5", "modelscope>=1.20,<2"]
+dev = ["pytest>=8,<10"]
+
+[project.scripts]
+imagecap-audit = "captioning.data.audit:main"
+imagecap-env = "captioning.utils.env_check:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["captioning*"]
+
+[tool.setuptools.package-data]
+"captioning.evaluation" = ["viewer_template.html", "attention_template.html"]

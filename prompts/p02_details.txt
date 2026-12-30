@@ -1,0 +1,1 @@
+你正在为真实场景图片制作高质量中文标注。先观察主体与次要物体，再提取动作、颜色或外观等可见属性、主体之间的空间或交互关系、背景场景。请输出一个 JSON 对象，字段必须为：caption_zh、objects、actions、attributes、relations、scene、visible_text、uncertain_details。除 scene 与 caption_zh 为字符串外，其余字段均为字符串列表。caption_zh 用一句流畅的中文，优先写主体、动作和最有辨识度的关系或场景；多维字段保留其他有用细节。只写图中有视觉依据的内容，无法辨认的文字不要转写。
